@@ -5,3 +5,8 @@ Local, portable Swift policy module. No dependency on G Alarm, AlarmKit, UIKit, 
 - G Alarm uses pinned, byte-identical source copies, so runtime and build do not depend on network access or g-core availability. Sync only after explicit review and regression tests.
 - Run `swift test --package-path Modules/GFoundation` twice, plus independent policy tests. G Alarm's existing critical CI is unchanged.
 - No claims of actual battery improvement or physical-device readiness until measured. No publication or paid resources required.
+
+## Guardian 2.0
+- Pure five-second diagnostic freshness policy; monotonic observation stamps invalidate on revision change or clock anomalies. Observations are never proof of actual sound playback.
+- Bounded in-memory history of up to 16 diagnostic issue transitions. Repeated identical issues are deduplicated; recovery allows a later recurrence to be recorded. Busy is not an error. No personal data, disk persistence or telemetry.
+- Callers own event invalidation and UI expiration. No timer, polling, system mutation or AlarmKit dependency is introduced by this module. Retain all Guardian 0.1 and Performance tests.
