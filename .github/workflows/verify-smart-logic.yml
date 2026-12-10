@@ -29,3 +29,8 @@ jobs:
       - name: Execute mandatory Smart Logic checks
         run: |
           node --input-type=module -e 'import { runSelfTests, runOverlapTests } from "./smart-buttons/smart-logic.mjs"; for (const test of [runSelfTests, runOverlapTests]) { const result = test(); console.log(test.name, result); if (result.failed !== 0 || !Number.isInteger(result.passed) || result.passed < 1) process.exit(1); }'
+      - name: Validate Action Control ES module
+        run: node --check smart-buttons/action-control.mjs
+      - name: Execute guarded action and concurrency checks
+        run: |
+          node --input-type=module -e 'import { runActionControlTests } from "./smart-buttons/action-control.mjs"; const result = await runActionControlTests(); console.log("runActionControlTests", result); if (result.failed !== 0 || !Number.isInteger(result.passed) || result.passed < 79 || result.stressRequests !== 500) process.exit(1);'
