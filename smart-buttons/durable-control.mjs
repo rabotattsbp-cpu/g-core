@@ -15,8 +15,11 @@ export function openDurableStore(path,{initialize=false}={}){
   if(typeof path!=="string"||!isAbsolute(path)||path.includes("\0"))throw TypeError("Absolute local database path required");
   // Opening a missing file is allowed only during explicit provisioning.
   // Never silently recreate a lost journal on restart.
-  const { existsSync } = fs;
-  if(!initialize&&!existsSync(path))throw Error("Coordinator database missing");
+  if(initialize){
+    // Exclusive provisioning: never repair or reset an existing journal.
+    const fd=fs.openSync(path,"wx",0o600);fs.closeSync(fd);
+  }else if(!fs.existsSync(path))throw Error("Coordinator database missing");
+  if(!fs.lstatSync(path).isFile())throw Error("Coordinator path must be a regular file");
   const db=new DatabaseSync(path,{timeout:5000});
   try{
     db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;");
