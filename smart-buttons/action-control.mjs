@@ -1,9 +1,8 @@
-/** G Action Control 0.1.0, stage 02. Registry 1.31.
- * Isolated, process-local execution guard. NOT a live GitHub/ChatGPT adapter.
- * Instantiate once for all callers in one process. Distributed durability,
- * authenticated evidence, remote CAS/idempotency and recovery of uncertain
- * outcomes require a trusted production adapter/coordinator; do not deploy
- * this in-memory implementation as a cross-agent lock. No auto-merge here.
+/** G Action Control 0.2.0, stage 02. Registry 1.31.
+ * Execution guard with optional durable store. Default memory mode is test/local only.
+ * All production callers must use one trusted coordinator and its shared store.
+ * No live GitHub/ChatGPT adapter, remote CAS, or automatic uncertain-effect recovery.
+ * No auto-merge here.
  * Adapter contract: readContext(project) -> verified snapshot + evidenceId;
  * authorize(guard) -> explicit scope-bound approval; execute(guard) -> verified
  * scope-bound receipt after atomic validation at effect destination.
@@ -11,7 +10,7 @@
  */
 import { evaluate } from "./smart-logic.mjs";
 
-export function createActionControl(adapter,{maxRecords=4096}={}){
+export function createActionControl(adapter,{maxRecords=4096,store=null}={}){
   // One shared instance per process. Locks are project-wide, including across SHA
   // changes. No time-based lock expiry, automatic retry, or destructive recovery.
   // The trusted adapter MUST enforce the same guard atomically at the destination.
@@ -24,6 +23,7 @@ export function createActionControl(adapter,{maxRecords=4096}={}){
   const normalizeTarget=v=>v===null?null:text(v)?v:Array.isArray(v)&&v.length>0&&v.length<=1000&&v.every(text)?Object.freeze([...new Set(v)].sort()):undefined;
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const readonly=new Set(["read_status","research_web","check_readiness"]);
+  if(store!==null&&(!store||typeof store.reserve!=="function"||typeof store.finish!=="function"))throw TypeError("Invalid durable store");
   const locks=new Set(),records=new Map(),completed=new Set(),quarantined=new Set();
   const reply=(status,reason,extra={})=>Object.freeze({status,reason,...extra});
   function normalize(q){
@@ -60,21 +60,34 @@ export function createActionControl(adapter,{maxRecords=4096}={}){
     const id=JSON.stringify([q.project,q.requestId]);
     const fingerprint=JSON.stringify(q);
     const command=JSON.stringify([q.project,q.revision,q.registrySha,q.action,q.intent,q.target,q.baseSha]);
+    let ticket=null;
+    if(store){
+      try{
+        const reservation=store.reserve({project:q.project,id,fingerprint,command,readOnly:readonly.has(q.intent),maxRecords});
+        if(!reservation.token)return reply(reservation.status,reservation.reason,reservation.previousStatus?{previousStatus:reservation.previousStatus}:{});
+        ticket=reservation.token;
+      }catch{return reply("blocked","durable_store_unavailable");}
+    }
     const previous=records.get(id);
-    if(previous){
+    if(!store&&previous){
       if(previous.fingerprint!==fingerprint)return reply("rejected","request_id_conflict");
       return reply(previous.result.status==="running"?"running":"duplicate","request_already_recorded",{previousStatus:previous.result.status});
     }
-    if(quarantined.has(q.project))return reply("blocked","uncertain_previous_effect");
-    if(locks.has(q.project))return reply("busy","project_action_running");
-    if(!readonly.has(q.intent)&&completed.has(command))return reply("duplicate","command_already_completed");
-    if(records.size>=maxRecords)return reply("blocked","record_capacity_reached");
+    if(!store&&quarantined.has(q.project))return reply("blocked","uncertain_previous_effect");
+    if(!store&&locks.has(q.project))return reply("busy","project_action_running");
+    if(!store&&!readonly.has(q.intent)&&completed.has(command))return reply("duplicate","command_already_completed");
+    if(!store&&records.size>=maxRecords)return reply("blocked","record_capacity_reached");
     // All reservations happen synchronously before the first await.
-    locks.add(q.project);
     const entry={fingerprint,result:reply("running","reserved")};
-    records.set(id,entry);
+    if(!store){locks.add(q.project);records.set(id,entry);}
     let invoked=false;
-    const finish=(status,reason)=>{entry.result=reply(status,reason);return entry.result;};
+    const finish=(status,reason)=>{
+      if(store){
+        try{store.finish({project:q.project,id,token:ticket,status,reason});}
+        catch{return reply("uncertain","durable_finalization_unverified");}
+      }
+      entry.result=reply(status,reason);return entry.result;
+    };
     try{
       const initial=await adapter.readContext(q.project);
       const first=inspect(initial,q);
@@ -93,14 +106,14 @@ export function createActionControl(adapter,{maxRecords=4096}={}){
       const bound=receipt&&receipt.project===q.project&&receipt.requestId===q.requestId&&receipt.evidenceId===evidenceId&&receipt.revision===q.revision&&receipt.registrySha===q.registrySha&&receipt.action===q.action&&receipt.intent===q.intent&&receipt.baseSha===q.baseSha&&same(normalizeTarget(receipt.target),q.target);
       if(bound&&receipt.status==="not_applied"&&receipt.verified===true)return finish("rejected","executor_declined_without_effect");
       if(!bound||receipt.status!=="completed"||receipt.verified!==true||!text(receipt.receiptId)||(guard.readOnly&&receipt.mutated!==false)||(!guard.readOnly&&receipt.mutated!==true)){
-        quarantined.add(q.project);return finish("uncertain","effect_not_verified");
+        if(!store)quarantined.add(q.project);return finish("uncertain","effect_not_verified");
       }
-      if(!guard.readOnly)completed.add(command);
+      if(!store&&!guard.readOnly)completed.add(command);
       return finish("completed","effect_verified");
     }catch{
-      if(invoked){quarantined.add(q.project);return finish("uncertain","executor_outcome_unknown");}
+      if(invoked){if(!store)quarantined.add(q.project);return finish("uncertain","executor_outcome_unknown");}
       return finish("rejected","preflight_failed");
-    }finally{locks.delete(q.project);}
+    }finally{if(!store)locks.delete(q.project);}
   }
   return Object.freeze({submit});
 }
