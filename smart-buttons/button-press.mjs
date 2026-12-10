@@ -42,7 +42,8 @@ export function prepareButtonPress(previous,live,requestId){
   if(!intents[current.action].includes(current.intent))return out("rejected","intent_not_allowed");
   // An old contour press can safely refresh status, but may not pick an
   // unbound new issue or PR without a new press on its refreshed identity.
-  if(previous.state!=="actionable"||previous.filled!==true||previous.intent!==current.intent||!same(previous.target,current.target)||previous.baseSha!==current.baseSha)return out("refresh","action_or_target_changed");
+  const newlyRelevantPlan=previous.action==="plan"&&current.intent==="read_status"&&current.target===null&&previous.baseSha===null&&(previous.state!=="actionable"||previous.filled!==true);
+  if(!newlyRelevantPlan&&(previous.state!=="actionable"||previous.filled!==true||previous.intent!==current.intent||!same(previous.target,current.target)||previous.baseSha!==current.baseSha))return out("refresh","action_or_target_changed");
   const request=Object.freeze({project:current.project,revision:current.revision,registrySha:current.registrySha,action:current.action,intent:current.intent,target:current.target,baseSha:current.baseSha,requestId});
   return out("ready_for_control","requires_live_authorization",request,readOnly.has(current.intent));
 }
@@ -79,7 +80,7 @@ export function runButtonPressTests(){
     check(o.request.project===root.project&&o.request.revision===rev&&o.request.registrySha===registry&&o.request.baseSha===(id==="integrate"?base:null),"scope "+id);
     check(prepareButtonPress({...row,intent:"foreign"},s,"req").status==="refresh","wrong intent "+id);
     check(prepareButtonPress({...row,revision:base},s,"req").status==="refresh","stale report "+id);
-    check(prepareButtonPress({...row,filled:false},s,"req").status==="refresh","contour cannot silently bind "+id);
+    check(prepareButtonPress({...row,filled:false},s,"req").status===(id==="plan"?"ready_for_control":"refresh"),"contour does not silently retarget "+id);
   }
   check(buildButtonPanel(clean).buttons.map(x=>x.id).join(",")==="next,improve,plan,research,integrate,errors,critical","seven buttons exact order");
   check(buildButtonPanel(null).buttons.every(x=>!x.filled),"unknown panel contour");
@@ -92,6 +93,8 @@ export function runButtonPressTests(){
   check(prepareButtonPress(find(clean,"critical"),scenarios[8][1],"req").status==="refresh","new critical target requires explicit binding");
   check(prepareButtonPress(find(clean,"plan"),set("plan",{planChanged:false,informationMissing:false,alreadyShown:true}),"req").status==="status_only","completed plan returns status");
   check(prepareButtonPress(find(clean,"research"),set("research",{internetAvailable:false}),"req").status==="status_only","no internet");
+  const oldPlan=find(set("plan",{planChanged:false,informationMissing:false,alreadyShown:true}),"plan");
+  check(prepareButtonPress(oldPlan,clean,"req").status==="ready_for_control","newly relevant read-only plan needs no extra press");
   check(prepareButtonPress(next,null,"req").status==="blocked","no current evidence");
   check(prepareButtonPress(next,clean,"").status==="rejected","empty request ID");
   check(prepareButtonPress({...next,action:"constructor"},clean,"req").status==="rejected","foreign action");
