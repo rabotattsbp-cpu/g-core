@@ -16,7 +16,7 @@ def candidate(scope):
     if scope == "rules":
         s = s.replace("1. **Крупные блоки.**", "1. **Крупные блоки.** Тестовое уточнение.",1)
     else:
-        s = s.replace("#127D59","#127D58",1)
+        s = s.replace("## 2. ","## 2. Тестовое уточнение. ",1)
     return s.encode()
 
 class Primary(unittest.TestCase):
@@ -31,17 +31,32 @@ class Primary(unittest.TestCase):
     def test_unknown_scope(self):
         with self.assertRaises(g.Rejected): g.validate(BASE,candidate("rules"),"admin")
 
+    def test_next_date(self):
+        import re
+        from datetime import timedelta
+        _, original, _ = g.parse(BASE)
+        new = original + timedelta(days=1)
+        c = re.sub(r"(?m)(^Версия регламента: \d+\.\d+ · )[^\n]+",lambda m: m[1]+f"{new.day} {g.MONTHS[new.month-1]} {new.year} г.",candidate("rules").decode(),count=1)
+        self.assertEqual(g.validate(BASE,c.encode(),"rules")["scope"],"rules")
+    def test_bad_date(self):
+        import re
+        c = re.sub(r"(?m)(^Версия регламента: \d+\.\d+ · )[^\n]+",r"\g<1>31 февраля 2026 г.",candidate("rules").decode(),count=1)
+        with self.assertRaises(g.Rejected): g.validate(BASE,c.encode(),"rules")
+
 class Independent(unittest.TestCase):
     def test_buttons_cannot_change_rules(self):
         with self.assertRaises(g.Rejected): g.validate(BASE,candidate("rules"),"buttons")
     def test_rules_cannot_change_buttons(self):
         with self.assertRaises(g.Rejected): g.validate(BASE,candidate("buttons"),"rules")
     def test_combined_changes(self):
-        c = candidate("rules").replace(b"#127D59",b"#127D58",1)
+        c = candidate("rules").replace(b"## 2. ",b"## 2. test ",1)
         for scope in g.SCOPES:
             with self.assertRaises(g.Rejected): g.validate(BASE,c,scope)
     def test_duplicate_heading(self):
         c = candidate("buttons")+b"\n## 2. Fake\n"
+        with self.assertRaises(g.Rejected): g.validate(BASE,c,"buttons")
+    def test_indented_heading(self):
+        c = candidate("buttons")+b"\n  ## disguised section\n"
         with self.assertRaises(g.Rejected): g.validate(BASE,c,"buttons")
     def test_stale_base(self):
         with self.assertRaises(g.Rejected): g.verify(BASE,candidate("rules"),"rules",b"",b"",Path("none"),"0"*64)
@@ -56,6 +71,8 @@ class Stress(unittest.TestCase):
         with self.assertRaises(g.Rejected): g.parse(b"\xff")
     def test_bidi(self):
         with self.assertRaises(g.Rejected): g.parse(BASE+"\u202e".encode())
+    def test_invisible_format(self):
+        with self.assertRaises(g.Rejected): g.parse(BASE+"\u200b".encode())
     def test_approval_binding_and_signature(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)

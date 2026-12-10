@@ -6,11 +6,15 @@ import json
 import re
 import subprocess
 import tempfile
+from datetime import date
+import unicodedata
 from pathlib import Path
 
 MAX_BYTES = 512 * 1024
 DOMAIN = "g-registry-approval-v1"
 SCOPES = {"rules", "buttons"}
+MONTHS = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
+ED25519_SPKI = bytes.fromhex("302a300506032b6570032100")
 
 class Rejected(ValueError):
     pass
@@ -29,30 +33,35 @@ def parse(data):
     except UnicodeError as exc:
         raise Rejected("invalid UTF-8") from exc
     require(not any(ord(c) < 32 and c not in "\n\t" for c in s), "control characters")
-    require("\u202e" not in s and "\u202d" not in s and
-            not any(c in s for c in "\u2066\u2067\u2068\u2069"), "bidi controls")
+    require(not any(unicodedata.category(c) in {"Cf", "Zl", "Zp"} for c in s),
+            "invisible formatting or line controls")
     require(s.endswith("\n"), "missing final newline")
-    versions = list(re.finditer(r"(?m)^Версия регламента: ([0-9]{1,6})\.([0-9]{1,6}) · [^\n]+$", s))
+    versions = list(re.finditer(r"(?m)^Версия регламента: ([0-9]{1,6})\.([0-9]{1,6}) · ([0-9]{1,2}) ([а-я]+) ([0-9]{4}) г\.$", s))
     require(len(versions) == 1, "expected exactly one version")
     v = versions[0]
+    try:
+        version_date = date(int(v.group(5)), MONTHS.index(v.group(4))+1, int(v.group(3)))
+    except ValueError as exc:
+        raise Rejected("invalid version date") from exc
     headings = list(re.finditer(r"(?m)^##[ \t]+([1-4])\.[ \t]+[^\n]+$", s))
-    all_h2 = list(re.finditer(r"(?m)^##(?:[ \t]+|$)", s))
+    all_h2 = list(re.finditer(r"(?m)^ {0,3}##(?:[ \t]+|$)", s))
     require([m.group(1) for m in headings] == ["1","2","3","4"] and
             len(all_h2) == 4, "ambiguous top-level sections")
     require(v.end() < headings[0].start(), "version outside preamble")
     parts = [s[:headings[0].start()]]
     for i, h in enumerate(headings):
         parts.append(s[h.start():headings[i+1].start() if i+1 < len(headings) else len(s)])
-    # Ignore only version digits when comparing protected preambles.
-    parts[0] = parts[0][:v.start(1)] + "<VERSION>" + parts[0][v.end(2):]
-    return (int(v.group(1)), int(v.group(2))), parts
+    # Only the complete validated version/date line may vary.
+    parts[0] = parts[0][:v.start()] + "<VERSION>" + parts[0][v.end():]
+    return (int(v.group(1)), int(v.group(2))), version_date, parts
 
 def validate(base, candidate, scope):
     require(scope in SCOPES, "invalid scope")
-    vb, b = parse(base)
-    vc, c = parse(candidate)
+    vb, db, b = parse(base)
+    vc, dc, c = parse(candidate)
     require(vc > vb, "version must increase")
-    require(b[0] == c[0], "preamble changed outside version number")
+    require(dc >= db, "version date must not decrease")
+    require(b[0] == c[0], "preamble changed outside version line")
     if scope == "buttons":
         require(all(b[i] == c[i] for i in (1,3,4)), "buttons scope changed protected sections")
         require(b[2] != c[2], "no button change")
@@ -78,8 +87,13 @@ def verify(base, candidate, scope, manifest, signature, public_key, expected_bas
         (p/"approval").write_bytes(expected)
         (p/"signature").write_bytes(signature)
         try:
+            pub = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_key),
+                "-outform", "DER"], capture_output=True, timeout=10)
+            require(pub.returncode == 0 and len(pub.stdout) == 44 and
+                    pub.stdout.startswith(ED25519_SPKI), "expected Ed25519 public key")
+            (p/"public.der").write_bytes(pub.stdout)
             result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin",
-                "-inkey", str(public_key), "-rawin", "-in", str(p/"approval"),
+                "-inkey", str(p/"public.der"), "-keyform", "DER", "-rawin", "-in", str(p/"approval"),
                 "-sigfile", str(p/"signature")], capture_output=True, timeout=10)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Rejected("signature verifier unavailable") from exc
