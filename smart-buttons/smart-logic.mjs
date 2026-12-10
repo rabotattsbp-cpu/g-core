@@ -1,4 +1,4 @@
-/** G Smart Logic 0.2.1 — seven-action decision prototype.
+/** G Smart Logic 0.2.2 — seven-action decision prototype.
  * Registry 1.30 functional contract; 1.31 final design approval.
  * Pins reviewed registry blob 9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19.
  * A different registry revision requires review; unknown evidence fails closed.
@@ -81,8 +81,10 @@ export function evaluate(snapshot) {
       if(f.openQuestion===false)return out("not_needed","Новый вопрос не установлен.");
     }
     if(id==="errors"){
-      const activeCritical=verified(facts.critical)&&facts.critical.running===true;
-      const activeTargets=activeCritical&&validText(facts.critical.issueId)?[facts.critical.issueId]:[];
+      // Both flags describe active critical work. sameIssueRunning may be true
+      // even when the critical button's own invocation is not running.
+      const activeCritical=!!criticalFact&&(criticalFact.running===true||criticalFact.sameIssueRunning===true);
+      const activeTargets=activeCritical&&validText(criticalFact.issueId)?[criticalFact.issueId]:[];
       const ids=defectIds(f);
       if(contradictoryErrors)return out("unknown","Противоречивые сведения о дефектах; сверить их идентификаторы и результаты.");
       if(f.defects===false&&criticalOpen&&criticalFact.defectConfirmed===true)return out("unknown","Общий учёт не согласован с открытой критической ошибкой.");
@@ -91,7 +93,10 @@ export function evaluate(snapshot) {
         if(activeCritical)return out("running","Критическая задача уже выполняется; общий исправляющий запуск отложен во избежание пересечения.");
         return out("actionable","Есть уникальные подтверждённые дефекты для подсчёта и исправления.","count_and_fix",ids);
       }
-      if(f.diagnosticNeeded===true&&activeCritical)return out("running","Критическая диагностика уже выполняется; общий запуск отложен.");
+      if(f.diagnosticNeeded===true&&activeCritical){
+        if(!activeTargets.length)return out("blocked","Критическая работа идёт, но её область неизвестна.");
+        return out("running","Критическая диагностика уже выполняется; общий запуск отложен.");
+      }
       if(f.diagnosticNeeded===true&&validText(f.diagnosticReason))return out("actionable","Есть обоснованная необходимость диагностики и подсчёта дефектов.","diagnose_count_and_fix");
       if(f.defects===false&&f.diagnosticNeeded===false&&f.mandatoryPending===false&&f.inputsChanged===false&&f.checksApplicable===true&&validText(f.applicabilityProof)){
         if(criticalOpen||criticalScopeUnknown)return out("unknown","Критическая проблема или неопределённость не закрыта; нельзя подтверждать завершение диагностики.");
@@ -278,4 +283,43 @@ export function runSelfTests(){
   check(rows({critical:fact({...crit,issueExists:false})}).critical.state==="unknown","contradiction is not no issue");
   blockedPair({critical:fact({...crit,resolved:true,resolutionVerified:true,resolutionProof:"CI proof",sameIssueRunning:true})},"inconsistent resolution and running task");
   return {passed:count,failed:0};
+}
+
+// Targeted sameIssueRunning regressions, runnable independently of the full suite.
+export function runOverlapTests(){
+  const rev="a".repeat(40),base="c".repeat(40),registrySha="9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19";
+  const root={project:"fixture",revision:rev,registrySha};
+  const fact=x=>({...root,verified:true,source:"overlap fixture",allowed:true,running:false,blocked:false,...x});
+  const err=fact({defects:true,defectIds:["D1"],diagnosticNeeded:false,mandatoryPending:false,inputsChanged:false,checksApplicable:true,applicabilityProof:"fixture"});
+  const diag=fact({defects:false,diagnosticNeeded:true,diagnosticReason:"failed test",mandatoryPending:false,inputsChanged:false,checksApplicable:true,applicabilityProof:"fixture"});
+  const crit=fact({issueExists:true,issueId:"D1",resolved:false,targetedActionAvailable:true,kind:"critical_defect",defectConfirmed:true,sameIssueRunning:false});
+  const risk=fact({...crit,kind:"critical_risk_cause",defectConfirmed:false,riskCauseEstablished:true,riskCause:"unknown affected scope"});
+  const run=(errors,critical)=>Object.fromEntries(evaluate({...root,facts:{errors,critical}}).map(x=>[x.id,x]));
+  let passed=0;
+  const check=(condition,label)=>{if(!condition)throw Error(label);passed++;};
+  const assertState=(o,state,label)=>check(o.state===state&&o.filled===(state==="actionable")&&(state==="actionable"||o.intent==="none"),label+" got "+JSON.stringify(o));
+  // Regression and boundary coverage: two active signals, two entry paths,
+  // known vs unknown critical target, duplicate vs other confirmed defect IDs.
+  for(const running of [false,true])for(const sameIssueRunning of [false,true])for(const issueId of ["D1","",undefined])for(const work of [err,diag,{...err,defectIds:["D2"]},{...err,defectIds:["D1","D2"]}]){
+    const active=running||sameIssueRunning;
+    const c={...(work===diag?risk:crit),running,sameIssueRunning,issueId};
+    const out=run(work,c).errors;
+    assertState(out,active?(issueId?"running":"blocked"):"actionable","overlap matrix");
+  }
+  for(const altered of [{revision:base},{project:"other"},{registrySha:base},{verified:false},{source:""}]){
+    assertState(run(err,{...crit,sameIssueRunning:true,...altered}).errors,"actionable","unrelated/unverified active state is not applied");
+  }
+  for(const c of [{...crit,sameIssueRunning:true,allowed:false},{...crit,sameIssueRunning:true,blocked:true},{...crit,sameIssueRunning:true,targetedActionAvailable:false}]){
+    assertState(run(err,c).errors,"running","actual active work is not erased by critical command availability");
+  }
+  assertState(run({...err,running:true},crit).critical,"running","reverse direction");
+  assertState(run(err,{...crit,sameIssueRunning:true}).critical,"running","critical sees own issue already running");
+  const dedup=run({...err,defectIds:["D1","D1","D2"]},crit).errors;
+  check(dedup.intent==="count_and_fix"&&JSON.stringify(dedup.target)==='["D1","D2"]',"normal repair and dedup unchanged");
+  const normal=run(diag,risk).errors;
+  check(normal.intent==="diagnose_count_and_fix"&&normal.filled,"normal diagnostic still actionable");
+  const clear={...crit,resolved:true,resolutionVerified:true,resolutionProof:"CI proof"};
+  const done=run({...err,defects:false,defectIds:[]},clear);
+  check(done.errors.state==="complete"&&done.critical.state==="complete","completion after verified resolution unchanged");
+  return {passed,failed:0};
 }
