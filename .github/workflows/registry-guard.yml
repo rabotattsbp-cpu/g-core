@@ -1,0 +1,24 @@
+name: Registry Guard candidate tests
+on:
+  pull_request:
+    paths:
+      - 'tools/registry_guard/**'
+      - '.github/workflows/registry-guard.yml'
+      - 'G_REGISTRY.md'
+  push:
+    branches:
+      - 'security/g-registry-guard-v0.1'
+permissions:
+  contents: read
+jobs:
+  guard:
+    name: Guard ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Primary, Independent, Stress]
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/registry_guard/test_guard.py -v ${{ matrix.suite }}
