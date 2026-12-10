@@ -1,4 +1,4 @@
-/** G Smart Logic 0.2.0 — seven-action decision prototype.
+/** G Smart Logic 0.2.1 — seven-action decision prototype.
  * Registry 1.30 functional contract; 1.31 final design approval.
  * Pins reviewed registry blob 9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19.
  * A different registry revision requires review; unknown evidence fails closed.
@@ -6,6 +6,10 @@
  * verified/source are provenance assertions, NOT independently authenticated here.
  * No GitHub access, execution, merge, CI, haptic or UI side effects.
  * Intent is advice, never permission. Re-fetch live facts before execution.
+ * Shared evidence: unresolved or contradictory facts for the same project/revision
+ * veto readiness. A risk cause is not a defect; an unverified resolution is not completion.
+ * Missing/stale evidence does not establish clearance: the trusted adapter must
+ * establish mandatory readiness facts, and the executor must re-fetch them.
  * No atomic locks yet: running checks are snapshot-based, not race protection.
  * defectIds are normalized identifiers for confirmed defects, not raw test failures.
  * The critical target is a single report-grounded issue or established risk cause.
@@ -21,6 +25,28 @@ export function evaluate(snapshot) {
   const scope=!!snapshot&&validText(snapshot.project)&&sha(snapshot.revision)&&sha(snapshot.registrySha)&&snapshot.registrySha==="9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19";
   const facts=scope&&snapshot.facts&&typeof snapshot.facts==="object"?snapshot.facts:{};
   const verified=f=>scope&&f&&f.verified===true&&f.project===snapshot.project&&f.revision===snapshot.revision&&f.registrySha===snapshot.registrySha&&validText(f.source);
+  // Evaluate shared evidence once, before deriving independent visual states.
+  // Same project/revision is the conservative affected scope.
+  const criticalFact=verified(facts.critical)?facts.critical:null;
+  const errorFact=verified(facts.errors)?facts.errors:null;
+  const defectIds=f=>Array.isArray(f?.defectIds)&&f.defectIds.every(validText)?[...new Set(f.defectIds)]:null;
+  const errorIds=defectIds(errorFact);
+  const contradictoryErrors=!!errorFact&&(
+    (errorFact.defects===false&&Array.isArray(errorFact.defectIds)&&errorFact.defectIds.length>0)||
+    (errorFact.defects===true&&errorIds!==null&&errorIds.length===0)||
+    (errorFact.defectIds!==undefined&&errorIds===null));
+  const openErrors=!!errorFact&&(errorFact.defects===true||contradictoryErrors||
+    (errorIds!==null&&errorIds.length>0));
+  const pendingChecks=!!errorFact&&(errorFact.mandatoryPending===true||errorFact.inputsChanged===true||errorFact.diagnosticNeeded===true||errorFact.checksApplicable===false);
+  const criticalCleared=!!criticalFact&&criticalFact.issueExists===true&&validText(criticalFact.issueId)&&criticalFact.resolved===true&&criticalFact.resolutionVerified===true&&validText(criticalFact.resolutionProof)&&criticalFact.running===false&&criticalFact.sameIssueRunning===false;
+  const criticalContradiction=!!criticalFact&&criticalFact.issueExists===false&&(
+    criticalFact.defectConfirmed===true||criticalFact.riskCauseEstablished===true||
+    (validText(criticalFact.issueId)&&criticalFact.resolved!==true));
+  const criticalOpen=!!criticalFact&&(criticalContradiction||
+    (!criticalCleared&&(criticalFact.issueExists===true||criticalFact.defectConfirmed===true||criticalFact.riskCauseEstablished===true||criticalFact.running===true||criticalFact.sameIssueRunning===true)));
+  const criticalScopeUnknown=!!criticalFact&&!criticalCleared&&criticalFact.riskLevel==="critical"&&criticalFact.issueExists!==false;
+  const readinessConflict=criticalOpen||criticalScopeUnknown||openErrors||pendingChecks||
+    (!!errorFact&&errorFact.running===true);
   const result=(id,label,state,reason,intent="none",target=null)=>({id,label,state,filled:state==="actionable",reason,intent,target});
   const get=(id,label)=>{
     const f=facts[id];
@@ -33,7 +59,10 @@ export function evaluate(snapshot) {
     if(id==="next"){
       if(f.nextExists===false)return out("not_needed","Следующего блока нет.");
       if(f.currentBlockComplete===false||f.prerequisites===false)return out("blocked","Текущий блок не завершён или не выполнены предпосылки перехода.");
-      if(f.nextExists===true&&f.currentBlockComplete===true&&f.prerequisites===true&&f.nextApproved===true&&validText(f.currentBlockId)&&validText(f.nextBlockId)&&f.currentBlockId!==f.nextBlockId)return out("actionable","Текущий блок завершён; разрешён переход к новому блоку.","advance_block",f.nextBlockId);
+      if(f.nextExists===true&&f.currentBlockComplete===true&&f.prerequisites===true&&f.nextApproved===true&&validText(f.currentBlockId)&&validText(f.nextBlockId)&&f.currentBlockId!==f.nextBlockId){
+        if(readinessConflict)return out("blocked","Сведения о готовности противоречат актуальным дефектам, критическому риску или незавершённым проверкам; переход запрещён.");
+        return out("actionable","Текущий блок завершён; разрешён переход к новому блоку.","advance_block",f.nextBlockId);
+      }
       if(f.nextApproved===false)return out("blocked","Следующий блок не утверждён.");
     }
     if(id==="improve"){
@@ -54,7 +83,9 @@ export function evaluate(snapshot) {
     if(id==="errors"){
       const activeCritical=verified(facts.critical)&&facts.critical.running===true;
       const activeTargets=activeCritical&&validText(facts.critical.issueId)?[facts.critical.issueId]:[];
-      const ids=Array.isArray(f.defectIds)&&f.defectIds.every(validText)?[...new Set(f.defectIds)]:null;
+      const ids=defectIds(f);
+      if(contradictoryErrors)return out("unknown","Противоречивые сведения о дефектах; сверить их идентификаторы и результаты.");
+      if(f.defects===false&&criticalOpen&&criticalFact.defectConfirmed===true)return out("unknown","Общий учёт не согласован с открытой критической ошибкой.");
       if(f.defects===true&&ids&&ids.length){
         if(activeCritical&&!activeTargets.length)return out("blocked","Критическая работа идёт, но её область неизвестна.");
         if(activeCritical)return out("running","Критическая задача уже выполняется; общий исправляющий запуск отложен во избежание пересечения.");
@@ -62,7 +93,10 @@ export function evaluate(snapshot) {
       }
       if(f.diagnosticNeeded===true&&activeCritical)return out("running","Критическая диагностика уже выполняется; общий запуск отложен.");
       if(f.diagnosticNeeded===true&&validText(f.diagnosticReason))return out("actionable","Есть обоснованная необходимость диагностики и подсчёта дефектов.","diagnose_count_and_fix");
-      if(f.defects===false&&f.diagnosticNeeded===false&&f.mandatoryPending===false&&f.inputsChanged===false&&f.checksApplicable===true&&validText(f.applicabilityProof))return out("complete","Применимые испытания завершены; новых оснований для диагностики нет.");
+      if(f.defects===false&&f.diagnosticNeeded===false&&f.mandatoryPending===false&&f.inputsChanged===false&&f.checksApplicable===true&&validText(f.applicabilityProof)){
+        if(criticalOpen||criticalScopeUnknown)return out("unknown","Критическая проблема или неопределённость не закрыта; нельзя подтверждать завершение диагностики.");
+        return out("complete","Применимые испытания завершены; новых оснований для диагностики нет.");
+      }
       if(f.mandatoryPending===true||f.inputsChanged===true)return out("unknown","Необходимость обязательных испытаний не равна подтверждённой ошибке; оценить основание диагностики.");
     }
     if(id==="integrate"){
@@ -70,13 +104,20 @@ export function evaluate(snapshot) {
       if(f.alreadyIntegrated===true&&validText(f.candidateId))return out("complete","Кандидат уже внесён.");
       if(f.candidateExists===true&&f.alreadyIntegrated===false&&validText(f.candidateId)&&sha(f.headSha)&&sha(f.baseSha)&&f.headSha===snapshot.revision){
         if(f.readinessWork===true)return out("actionable","Нужна актуальная проверка готовности; слияние не разрешено этим состоянием.","check_readiness",f.candidateId);
-        if(f.readinessWork===false&&f.checksApplicable===true&&validText(f.applicabilityProof)&&f.compatible===true&&f.branchProtectionSatisfied===true&&f.integrationPermission===true)return out("actionable","Условия подтверждены; перепроверить их непосредственно перед разрешённой интеграцией.","recheck_before_integration",f.candidateId);
+        if(f.readinessWork===false&&f.checksApplicable===true&&validText(f.applicabilityProof)&&f.compatible===true&&f.branchProtectionSatisfied===true&&f.integrationPermission===true){
+          if(readinessConflict)return out("blocked","Заявленная готовность противоречит актуальным дефектам, критическому риску или незавершённым проверкам; внесение запрещено.");
+          return out("actionable","Условия подтверждены; перепроверить их непосредственно перед разрешённой интеграцией.","recheck_before_integration",f.candidateId);
+        }
         if(f.readinessWork===false&&(f.checksApplicable===false||f.compatible===false||f.branchProtectionSatisfied===false||f.integrationPermission===false))return out("blocked","Условия интеграции не выполнены.");
       }
     }
     if(id==="critical"){
+      if(criticalContradiction)return out("unknown","Противоречивые сведения о критической проблеме; требуется сверка.");
       if(f.issueExists===false)return out("not_needed","Конкретная критическая проблема не установлена.");
-      if(f.issueExists===true&&validText(f.issueId)&&f.resolved===true&&f.resolutionVerified===true&&validText(f.resolutionProof))return out("complete","Устранение конкретной критической проблемы подтверждено.");
+      if(criticalCleared){
+        if(errorFact&&errorIds?.includes(f.issueId))return out("unknown","Проблема отмечена устранённой, но её идентификатор остаётся в списке дефектов.");
+        return out("complete","Устранение конкретной критической проблемы подтверждено.");
+      }
       if(f.issueExists===true&&validText(f.issueId)&&f.resolved===false&&f.targetedActionAvailable===false)return out("blocked","Целевое действие недоступно.");
       if(f.issueExists===true&&validText(f.issueId)&&f.resolved===false&&f.targetedActionAvailable===true&&(
         (f.kind==="critical_defect"&&f.defectConfirmed===true)||
@@ -159,7 +200,8 @@ export function runSelfTests(){
     ["critical",fact({...crit,kind:"critical_risk_cause",riskCauseEstablished:false}),"unknown"],
     ["critical",fact({...crit,kind:"critical_risk_cause",riskCauseEstablished:true,riskCause:""}),"unknown"],
     ["critical",fact({...crit,issueId:""}),"unknown"],
-    ["critical",fact({...crit,issueExists:false}),"not_needed"],
+    ["critical",fact({...crit,issueExists:false}),"unknown"],
+    ["critical",fact({issueExists:false}),"not_needed"],
     ["critical",fact({...crit,resolved:true,resolutionVerified:true,resolutionProof:"CI proof"}),"complete"],
     ["critical",fact({...crit,resolved:true,resolutionVerified:false}),"unknown"],
     ["critical",fact({...crit,resolved:true,resolutionVerified:true}),"unknown"],
@@ -192,5 +234,48 @@ export function runSelfTests(){
   check(stale[0].filled&&!stale[6].filled,"stale critical evidence independent");
   const single=evaluate({...root,facts:{critical:fact(crit)}});
   check(single[6].target==="C-1"&&single[6].intent==="target_critical"&&single.filter(x=>x.filled).length===1,"specific target only");
+  // Targeted regressions for shared-evidence consistency, PR #4.
+  const rows=facts=>Object.fromEntries(evaluate({...root,facts}).map(x=>[x.id,x]));
+  const goodNext=fact(next),goodInteg=fact(integ),goodErr=fact(err),openCrit=fact({...crit,blockId:"B1"});
+  const blockedPair=(extra,description)=>{
+    const a=rows({next:goodNext,integrate:goodInteg,...extra});
+    check(a.next.state==="blocked"&&!a.next.filled&&a.next.intent==="none",description+" next");
+    check(a.integrate.state==="blocked"&&!a.integrate.filled&&a.integrate.intent==="none",description+" integrate");
+  };
+  blockedPair({critical:openCrit},"open critical defect");
+  blockedPair({critical:fact({...crit,kind:"critical_risk_cause",defectConfirmed:false,riskCauseEstablished:true,riskCause:"unknown affected scope"})},"open critical risk cause");
+  blockedPair({critical:fact({...crit,resolved:true,resolutionVerified:false})},"unverified critical resolution");
+  blockedPair({critical:fact({...crit,resolved:true,resolutionVerified:true,resolutionProof:""})},"missing resolution evidence");
+  blockedPair({critical:fact({...crit,targetedActionAvailable:false})},"unavailable critical action still blocks readiness");
+  blockedPair({critical:fact({...crit,running:true})},"critical work running");
+  blockedPair({critical:fact({riskLevel:"critical"})},"unresolved critical risk classification");
+  blockedPair({critical:fact({...crit,issueExists:false})},"contradictory critical evidence");
+  blockedPair({errors:fact({...err,defects:false,defectIds:["D1","D1","D2"]})},"contradictory defect evidence");
+  blockedPair({errors:fact({...err,defects:true,defectIds:["D1"]})},"open defect");
+  blockedPair({errors:fact({...err,mandatoryPending:true})},"mandatory tests pending");
+  blockedPair({errors:fact({...err,inputsChanged:true})},"changed inputs");
+  blockedPair({errors:fact({...err,diagnosticNeeded:true})},"diagnostic pending");
+  blockedPair({errors:fact({...err,checksApplicable:false})},"inapplicable tests");
+  blockedPair({errors:fact({...err,running:true})},"repair running");
+  check(rows({errors:fact({...err,defectIds:["D1"]})}).errors.state==="unknown","false defect flag contradicts IDs");
+  check(rows({errors:fact({...err,defectIds:[null]})}).errors.state==="unknown","malformed IDs not completion");
+  check(rows({errors:fact({...err,defects:true,defectIds:[]})}).errors.state==="unknown","empty list contradicts defects");
+  check(rows({errors:goodErr,critical:openCrit}).errors.state!=="complete","critical defect not hidden by general completion");
+  check(rows({errors:goodErr,critical:fact({riskLevel:"critical"})}).errors.state!=="complete","unresolved risk not completion");
+  const clear=fact({...crit,resolved:true,resolutionVerified:true,resolutionProof:"CI proof"});
+  const cleared=rows({next:goodNext,integrate:goodInteg,errors:goodErr,critical:clear});
+  check(cleared.next.filled&&cleared.integrate.filled&&cleared.errors.state==="complete"&&cleared.critical.state==="complete","verified resolution restores eligibility");
+  const disagree=rows({next:goodNext,integrate:goodInteg,critical:clear,errors:fact({...err,defects:true,defectIds:["C-1"]})});
+  check(disagree.critical.state==="unknown"&&!disagree.next.filled&&!disagree.integrate.filled,"resolution conflicts with active defect ID");
+  const readiness=rows({integrate:fact({...integ,readinessWork:true}),critical:openCrit});
+  check(readiness.integrate.intent==="check_readiness"&&readiness.integrate.target==="PR-1","read-only readiness check remains available, no integration intent");
+  const other=rows({next:goodNext,integrate:goodInteg,critical:fact({...crit,project:"other"})});
+  check(other.next.filled&&other.integrate.filled&&other.critical.state==="unknown","different project evidence not applied");
+  const staleCritical=rows({next:goodNext,integrate:goodInteg,critical:fact({...crit,revision:base})});
+  check(staleCritical.next.filled&&staleCritical.integrate.filled&&staleCritical.critical.state==="unknown","stale issue not applied to new SHA");
+  const clean=rows({next:goodNext,integrate:goodInteg,errors:fact({...err,defectIds:[]}),critical:fact({issueExists:false})});
+  check(clean.next.filled&&clean.integrate.filled&&clean.errors.state==="complete","consistent clean snapshot unchanged");
+  check(rows({critical:fact({...crit,issueExists:false})}).critical.state==="unknown","contradiction is not no issue");
+  blockedPair({critical:fact({...crit,resolved:true,resolutionVerified:true,resolutionProof:"CI proof",sameIssueRunning:true})},"inconsistent resolution and running task");
   return {passed:count,failed:0};
 }
