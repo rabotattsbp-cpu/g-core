@@ -34,3 +34,9 @@ jobs:
       - name: Execute guarded action and concurrency checks
         run: |
           node --input-type=module -e 'import { runActionControlTests } from "./smart-buttons/action-control.mjs"; const result = await runActionControlTests(); console.log("runActionControlTests", result); if (result.failed !== 0 || !Number.isInteger(result.passed) || result.passed < 79 || result.stressRequests !== 500) process.exit(1);'
+      - name: Validate durable coordinator ES modules
+        run: |
+          node --check smart-buttons/durable-control.mjs
+          node --check smart-buttons/durable-control.test.mjs
+      - name: Exercise durable coordinator across independent processes
+        run: node smart-buttons/durable-control.test.mjs
