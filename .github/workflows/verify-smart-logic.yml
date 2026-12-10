@@ -40,3 +40,7 @@ jobs:
           node --check smart-buttons/durable-control.test.mjs
       - name: Exercise durable coordinator across independent processes
         run: node smart-buttons/durable-control.test.mjs
+      - name: Validate seven-button command binding
+        run: |
+          node --check smart-buttons/button-press.mjs
+          node --input-type=module -e 'import { runButtonPressTests } from "./smart-buttons/button-press.mjs"; const result = runButtonPressTests(); console.log("runButtonPressTests", result); if (result.failed !== 0 || result.passed < 59) process.exit(1);'
