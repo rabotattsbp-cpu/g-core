@@ -1,0 +1,54 @@
+name: Package tested Smart Buttons 0.1.1
+on:
+  push:
+    branches: [g-smart-buttons/backup-0.1.1]
+    paths: ['.github/workflows/package-smart-buttons-011.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d70b6ef70ff14622598a74f71c6377e8a575265d
+          persist-credentials: false
+      - name: Package exact tested source and runnable modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d70b6ef70ff14622598a74f71c6377e8a575265d
+          test "$(git hash-object G_REGISTRY.md)" = ebc0d2783b9ef122b16308b26543e5d1c45a1880
+          mkdir -p /tmp/g-smart-buttons-package
+          git archive HEAD smart-buttons G_REGISTRY.md AGENTS.md .github/workflows/verify-smart-logic.yml | tar -x -C /tmp/g-smart-buttons-package
+          cd /tmp/g-smart-buttons-package
+          cat > RESTORE.md <<'EOF'
+          # G Smart Buttons 0.1.1
+          Tested integration commit: d70b6ef70ff14622598a74f71c6377e8a575265d
+          PR head: c348a9bb86a6b39314553eed2bd34eafbfcc79f0
+          Registry 1.33 blob: ebc0d2783b9ef122b16308b26543e5d1c45a1880
+          CI: https://github.com/rabotattsbp-cpu/g-core/actions/runs/48724493444
+          Verified CI result: 695 functional checks + 516 browser checks, 1211 total, zero failed.
+          This archive contains the Smart Buttons component only, not the unrelated G Alarm application.
+          The ES modules are directly executable source; no transpilation or separate compiled binary is required.
+          Verify extracted contents with sha256sum -c SHA256SUMS.
+          Use Node.js 22.23.5. Import smart-buttons/unified-buttons.mjs from an HTTP-served ES module page and supply the verified coordinator callbacks as in the browser fixture.
+          To restore development dependencies when online:
+          npm install --prefix smart-buttons --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.65.2
+          smart-buttons/node_modules/.bin/playwright install --with-deps chromium webkit
+          The complete mandatory verification commands are in .github/workflows/verify-smart-logic.yml.
+          Browser binaries and Node runtime are not bundled. Physical iPhone haptics and live ChatGPT deployment were not verified.
+          No PR merge, publication or repeat of the successful CI is performed by packaging.
+          EOF
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          zip -q -r "$RUNNER_TEMP/G-Smart-Buttons-0.1.1.zip" .
+          unzip -t "$RUNNER_TEMP/G-Smart-Buttons-0.1.1.zip"
+          sha256sum "$RUNNER_TEMP/G-Smart-Buttons-0.1.1.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: G-Smart-Buttons-0.1.1-independent-package
+          path: ${{ runner.temp }}/G-Smart-Buttons-0.1.1.zip
+          if-no-files-found: error
+          compression-level: 0
