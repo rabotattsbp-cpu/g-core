@@ -5,7 +5,7 @@ import {chromium,webkit} from "playwright";
 const modules=new Set(["unified-buttons.mjs","smart-navigation.mjs","button-press.mjs","smart-logic.mjs"]);
 const html=`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:8px;font-family:Arial,sans-serif;color:#222;background:#fff} @media(prefers-color-scheme:dark){body{color:#eee;background:#191919}} #root{max-width:560px;margin:auto}</style><div id="root"></div><script type="module">
 import {createUnifiedButtons} from "/unified-buttons.mjs";
-const project="g/test",revision="a".repeat(40),registrySha="ebc0d2783b9ef122b16308b26543e5d1c45a1880";
+const project="g/test",revision="a".repeat(40),registrySha="cf9a09e68f2b8d6e9ad15f390fdbd370041d2fbf";
 const fact=x=>({project,revision,registrySha,verified:true,source:"browser fixture",allowed:true,running:false,blocked:false,...x});
 const snapshot={project,revision,registrySha,facts:{
  next:fact({currentBlockComplete:true,prerequisites:true,nextApproved:true,nextExists:true,currentBlockId:"B1",nextBlockId:"B2"}),

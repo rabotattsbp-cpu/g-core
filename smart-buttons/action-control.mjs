@@ -1,4 +1,4 @@
-/** G Action Control 0.2.0, stage 02. Registry 1.33.
+/** G Action Control 0.2.0, stage 02. Registry 1.34.
  * Execution guard with optional durable store. Default memory mode is test/local only.
  * All production callers must use one trusted coordinator and its shared store.
  * No live GitHub/ChatGPT adapter, remote CAS, or automatic uncertain-effect recovery.
@@ -15,7 +15,7 @@ export function createActionControl(adapter,{maxRecords=4096,store=null}={}){
   // changes. No time-based lock expiry, automatic retry, or destructive recovery.
   // The trusted adapter MUST enforce the same guard atomically at the destination.
   if(!adapter||!["readContext","authorize","execute"].every(k=>typeof adapter[k]==="function")||!Number.isSafeInteger(maxRecords)||maxRecords<1||maxRecords>100000)throw TypeError("Invalid trusted adapter or capacity");
-  const registry="ebc0d2783b9ef122b16308b26543e5d1c45a1880";
+  const registry="cf9a09e68f2b8d6e9ad15f390fdbd370041d2fbf";
   const intents={next:["advance_block"],improve:["improve_current"],plan:["read_status"],research:["research_web"],integrate:["check_readiness","recheck_before_integration"],errors:["count_and_fix","diagnose_count_and_fix"],critical:["target_critical"]};
   const text=v=>typeof v==="string"&&v.length>0&&v.length<=256&&v.trim()===v;
   const sha=v=>typeof v==="string"&&/^[0-9a-f]{40}$/.test(v);
@@ -119,7 +119,7 @@ export function createActionControl(adapter,{maxRecords=4096,store=null}={}){
 }
 
 export async function runActionControlTests(){
-  const rev="a".repeat(40),base="c".repeat(40),reg="ebc0d2783b9ef122b16308b26543e5d1c45a1880";
+  const rev="a".repeat(40),base="c".repeat(40),reg="cf9a09e68f2b8d6e9ad15f390fdbd370041d2fbf";
   let passed=0;
   const check=(v,n)=>{if(!v)throw Error(n);passed++};
   const project="g/test";
