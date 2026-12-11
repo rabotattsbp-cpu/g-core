@@ -10,7 +10,7 @@ class Element {
  click(){this.listeners.click?.();}
 }
 const doc={createElement:t=>new Element(t,doc),createElementNS:(_,t)=>new Element(t,doc)};
-const root=doc.createElement("root"),rev="a".repeat(40),registrySha="cab83fcd020dfbe4a96b15f8f3bd159a42f886e2",project="g/test";
+const root=doc.createElement("root"),rev="a".repeat(40),registrySha="ebc0d2783b9ef122b16308b26543e5d1c45a1880",project="g/test";
 const fact=x=>({project,revision:rev,registrySha,verified:true,source:"fixture",allowed:true,running:false,blocked:false,...x});
 const snapshot={project,revision:rev,registrySha,facts:{plan:fact({planChanged:true}),improve:fact({concreteImprovement:true,taskId:"UI1"})}};
 let context={verified:true,evidenceId:"e1",coordinatorState:"idle",snapshot},requests=[],statuses=[],n=0;

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {readFile} from "node:fs/promises";
+import {readFile,mkdir} from "node:fs/promises";
 import {chromium,webkit} from "playwright";
 const modules=new Set(["unified-buttons.mjs","smart-navigation.mjs","button-press.mjs","smart-logic.mjs"]);
 const html=`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:8px;font-family:Arial,sans-serif;color:#222;background:#fff} @media(prefers-color-scheme:dark){body{color:#eee;background:#191919}} #root{max-width:560px;margin:auto}</style><div id="root"></div><script type="module">
 import {createUnifiedButtons} from "/unified-buttons.mjs";
-const project="g/test",revision="a".repeat(40),registrySha="cab83fcd020dfbe4a96b15f8f3bd159a42f886e2";
+const project="g/test",revision="a".repeat(40),registrySha="ebc0d2783b9ef122b16308b26543e5d1c45a1880";
 const fact=x=>({project,revision,registrySha,verified:true,source:"browser fixture",allowed:true,running:false,blocked:false,...x});
 const snapshot={project,revision,registrySha,facts:{
  next:fact({currentBlockComplete:true,prerequisites:true,nextApproved:true,nextExists:true,currentBlockId:"B1",nextBlockId:"B2"}),
@@ -31,6 +31,8 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
 const url="http://127.0.0.1:"+server.address().port+"/";
 let total=0;
+const capture=process.env.G_CAPTURE_DIR;
+if(capture)await mkdir(capture,{recursive:true});
 try{
  for(const [name,engine] of [["Chromium",chromium],["WebKit",webkit]]){
   const browser=await engine.launch({headless:true});
@@ -42,6 +44,13 @@ try{
     const check=(v,m)=>{assert.ok(v,name+" "+width+" "+m);passed++;};
     await page.goto(url);await page.waitForFunction(()=>window.fixture?.ready===true);
     const buttons=page.locator("#root button");
+    if(capture){
+      await page.evaluate(()=>fixture.set("idle"));
+      await page.locator("#root").screenshot({path:`${capture}/${name}-${width}-${theme}-active.png`});
+      await page.evaluate(()=>fixture.set("running"));
+      await page.locator("#root").screenshot({path:`${capture}/${name}-${width}-${theme}-blocked.png`});
+      await page.evaluate(()=>fixture.set("idle"));
+    }
     check(await buttons.count()===7,"seven buttons");
     const geometry=await buttons.evaluateAll(bs=>bs.map(b=>{const r=b.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,svg:b.querySelector("svg").getAttribute("viewBox")}}));
     check(geometry.every(x=>x.w>0&&x.h>0&&Math.abs(x.w-geometry[0].w)<1&&x.svg==="0 0 112 48"),"equal geometry");

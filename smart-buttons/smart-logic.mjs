@@ -1,6 +1,6 @@
 /** G Smart Logic 0.2.2 — seven-action decision prototype.
- * Registry 1.30 functional contract; 1.31 final design approval; reviewed against 1.32.
- * Pins reviewed registry blob cab83fcd020dfbe4a96b15f8f3bd159a42f886e2.
+ * Registry 1.30 functional contract; 1.31 final design approval; reviewed against 1.33.
+ * Pins reviewed registry blob ebc0d2783b9ef122b16308b26543e5d1c45a1880.
  * A different registry revision requires review; unknown evidence fails closed.
  * Input facts MUST come from a verified project adapter, not user-provided claims.
  * verified/source are provenance assertions, NOT independently authenticated here.
@@ -22,7 +22,7 @@ export function evaluate(snapshot) {
   const names=["Далее","Улучшить","План","Исследовать","Внести","Ошибки","Критические ошибки"];
   const validText=v=>typeof v==="string"&&v.trim().length>0;
   const sha=v=>typeof v==="string"&&/^[a-f0-9]{40}$/i.test(v);
-  const scope=!!snapshot&&validText(snapshot.project)&&sha(snapshot.revision)&&sha(snapshot.registrySha)&&snapshot.registrySha==="cab83fcd020dfbe4a96b15f8f3bd159a42f886e2";
+  const scope=!!snapshot&&validText(snapshot.project)&&sha(snapshot.revision)&&sha(snapshot.registrySha)&&snapshot.registrySha==="ebc0d2783b9ef122b16308b26543e5d1c45a1880";
   const facts=scope&&snapshot.facts&&typeof snapshot.facts==="object"?snapshot.facts:{};
   const verified=f=>scope&&f&&f.verified===true&&f.project===snapshot.project&&f.revision===snapshot.revision&&f.registrySha===snapshot.registrySha&&validText(f.source);
   // Evaluate shared evidence once, before deriving independent visual states.
@@ -139,7 +139,7 @@ export function evaluate(snapshot) {
 }
 
 export function runSelfTests(){
-  const rev="a".repeat(40),reg="cab83fcd020dfbe4a96b15f8f3bd159a42f886e2",base="c".repeat(40);
+  const rev="a".repeat(40),reg="ebc0d2783b9ef122b16308b26543e5d1c45a1880",base="c".repeat(40);
   const root={project:"fixture",revision:rev,registrySha:reg};
   const fact=(extra={})=>({...root,source:"fixture:verified",verified:true,allowed:true,running:false,blocked:false,...extra});
   const next={nextExists:true,currentBlockComplete:true,prerequisites:true,nextApproved:true,currentBlockId:"B1",nextBlockId:"B2"};
@@ -287,7 +287,7 @@ export function runSelfTests(){
 
 // Targeted sameIssueRunning regressions, runnable independently of the full suite.
 export function runOverlapTests(){
-  const rev="a".repeat(40),base="c".repeat(40),registrySha="cab83fcd020dfbe4a96b15f8f3bd159a42f886e2";
+  const rev="a".repeat(40),base="c".repeat(40),registrySha="ebc0d2783b9ef122b16308b26543e5d1c45a1880";
   const root={project:"fixture",revision:rev,registrySha};
   const fact=x=>({...root,verified:true,source:"overlap fixture",allowed:true,running:false,blocked:false,...x});
   const err=fact({defects:true,defectIds:["D1"],diagnosticNeeded:false,mandatoryPending:false,inputsChanged:false,checksApplicable:true,applicabilityProof:"fixture"});

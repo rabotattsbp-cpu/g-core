@@ -25,7 +25,7 @@ jobs:
       - name: Validate ES module and exact registry revision
         run: |
           node --check smart-buttons/smart-logic.mjs
-          test "$(git hash-object G_REGISTRY.md)" = "cab83fcd020dfbe4a96b15f8f3bd159a42f886e2"
+          test "$(git hash-object G_REGISTRY.md)" = "ebc0d2783b9ef122b16308b26543e5d1c45a1880"
       - name: Execute mandatory Smart Logic checks
         run: |
           node --input-type=module -e 'import { runSelfTests, runOverlapTests } from "./smart-buttons/smart-logic.mjs"; for (const test of [runSelfTests, runOverlapTests]) { const result = test(); console.log(test.name, result); if (result.failed !== 0 || !Number.isInteger(result.passed) || result.passed < 1) process.exit(1); }'
@@ -65,4 +65,11 @@ jobs:
           npm install --prefix smart-buttons --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.65.2
           smart-buttons/node_modules/.bin/playwright install --with-deps chromium webkit
       - name: Test real browser rendering and touch interactions
+        env:
+          G_CAPTURE_DIR: screenshots
         run: node smart-buttons/unified-buttons.browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-buttons-browser-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
