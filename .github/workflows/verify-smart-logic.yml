@@ -48,3 +48,7 @@ jobs:
         run: |
           node --check smart-buttons/smart-navigation.mjs
           node --input-type=module -e 'import { runNavigationTests } from "./smart-buttons/smart-navigation.mjs"; const result = runNavigationTests(); console.log("runNavigationTests", result); if (result.failed !== 0 || result.passed < 210 || result.matrix !== 168) process.exit(1);'
+      - name: Validate Unified Buttons component and interactions
+        run: |
+          node --check smart-buttons/unified-buttons.mjs
+          node smart-buttons/unified-buttons.test.mjs
