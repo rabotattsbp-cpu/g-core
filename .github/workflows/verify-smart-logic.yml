@@ -25,7 +25,7 @@ jobs:
       - name: Validate ES module and exact registry revision
         run: |
           node --check smart-buttons/smart-logic.mjs
-          test "$(git hash-object G_REGISTRY.md)" = "9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19"
+          test "$(git hash-object G_REGISTRY.md)" = "cab83fcd020dfbe4a96b15f8f3bd159a42f886e2"
       - name: Execute mandatory Smart Logic checks
         run: |
           node --input-type=module -e 'import { runSelfTests, runOverlapTests } from "./smart-buttons/smart-logic.mjs"; for (const test of [runSelfTests, runOverlapTests]) { const result = test(); console.log(test.name, result); if (result.failed !== 0 || !Number.isInteger(result.passed) || result.passed < 1) process.exit(1); }'
