@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDurableStore, createDurableActionControl } from "./durable-control.mjs";
-const rev="a".repeat(40), registrySha="9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19";
+const rev="a".repeat(40), registrySha="cab83fcd020dfbe4a96b15f8f3bd159a42f886e2";
 function request(project,requestId,extra={}){
   return {project,requestId,revision:rev,registrySha,action:"improve",intent:"improve_current",target:"task-1",...extra};
 }
