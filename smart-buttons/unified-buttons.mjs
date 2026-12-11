@@ -1,4 +1,4 @@
-/** G Unified Buttons 0.1.0 — Royal Satin exact visual specification.
+/** G Unified Buttons 0.1.1 — Royal Satin exact visual specification.
  * Host supplies authenticated current context and handles explicit press.
  * This module does not execute commands, install itself in ChatGPT, or
  * simulate physical haptics. No external dependencies.
@@ -49,15 +49,35 @@ export function createUnifiedButtons({root,readContext,onRequest,onStatus,reques
   button.dataset.action=s[0];grid.append(button);buttons.set(s[0],button);
   button.addEventListener("click",()=>{void press(s[0]).catch(()=>{});});
  }
- function render(context){
-  const n=navigate(context);panel=n.panel;
+ function paint(nextPanel){
+  panel=nextPanel;
   for(const s of spec){
    const b=buttons.get(s[0]),row=panel.buttons.find(x=>x.id===s[0]);
    b.dataset.state=row?.state??"unknown";
    b.replaceChildren(svg(doc,s,row?.filled===true,prefix+"-"+s[0]));
    b.title=row?.reason??"Нет подтверждённых сведений.";
   }
-  return n;
+ }
+ function mask(source,state,reason){
+  return Object.freeze({...source,buttons:Object.freeze(source.buttons.map(row=>row.filled?Object.freeze({...row,filled:false,state,reason}):row))});
+ }
+ function render(context){
+  const n=navigate(context);
+  let effective=n.panel;
+  // Global availability must agree with the press guard. Navigation's
+  // raw panel is a snapshot of individual action facts, not a lock check.
+  if(n.panel.status==="snapshot"&&(context?.coordinatorState!=="idle"||n.status==="running")){
+   effective=mask(effective,n.status==="unknown"?"unknown":"blocked",n.reason);
+  }else if(n.panel.status==="snapshot"){
+   // Progression/integration also require explicit clearance in Action Control.
+   // No promotion from outline to filled; recommendation priority is not authority.
+   const eligible=new Set([n.recommendation,...n.alternatives].filter(Boolean).map(x=>x.id));
+   effective=Object.freeze({...effective,buttons:Object.freeze(effective.buttons.map(row=>
+    row.filled&&(row.id==="next"||row.intent==="recheck_before_integration")&&!eligible.has(row.id)
+     ?Object.freeze({...row,filled:false,state:"blocked",reason:"Не подтверждены обязательные условия перехода или внесения."}):row))});
+  }
+  paint(effective);
+  return {...n,panel:effective};
  }
  render(null);
  async function refresh(){
@@ -70,6 +90,7 @@ export function createUnifiedButtons({root,readContext,onRequest,onStatus,reques
   if(disposed||busy)return;
   busy=true;++generation;
   const prior=panel?.buttons.find(x=>x.id===id);
+  if(panel)paint(mask(panel,"blocked","Проверяется актуальность команды."));
   try{
    const context=await readContext();if(disposed)return;
    const nav=render(context);
@@ -77,11 +98,17 @@ export function createUnifiedButtons({root,readContext,onRequest,onStatus,reques
    if(context.coordinatorState!=="idle"||nav.status==="running"){await onStatus({status:"blocked",reason:nav.reason});return;}
    const current=nav.panel.buttons.find(x=>x.id===id);
    if(!prior?.project){await onStatus({status:"refresh",reason:"initial_context_loaded"});return;}
+   if(!current?.filled){await onStatus({status:"status_only",reason:current?.reason??"Команда недоступна."});return;}
    const prepared=prepareButtonPress(prior,context.snapshot,requestId());
    if(prepared.status!=="ready_for_control"){await onStatus(prepared);return;}
    // No silent command substitution. Host must run Action Control live checks.
-   if(!disposed&&current?.id===id)await onRequest(prepared.request);
-  }catch{if(!disposed)await onStatus({status:"uncertain",reason:"host_operation_unverified"});}
+   if(!disposed&&current?.id===id){
+    paint(mask(panel,"blocked","Команда передана исполнителю; ожидается подтверждение."));
+    await onRequest(prepared.request);
+    const latest=await readContext();
+    if(!disposed)render(latest);
+   }
+  }catch{if(!disposed){render(null);await onStatus({status:"uncertain",reason:"host_operation_unverified"});}}
   finally{busy=false;}
  }
  return Object.freeze({refresh,dispose(){disposed=true;++generation;grid.remove();}});
