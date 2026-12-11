@@ -39,4 +39,46 @@ find("improve").click();await tick();check(requests.length===2&&requests.at(-1).
 context={...context,coordinatorState:"running"};find("plan").click();await tick();check(requests.length===2&&statuses.at(-1).status==="blocked","busy");
 context={...context,coordinatorState:"idle",evidenceId:""};find("plan").click();await tick();check(requests.length===2&&statuses.at(-1).status==="blocked","missing evidence");
 panel.dispose();check(root.children.length===0,"dispose");find("plan").click();await tick();check(requests.length===2,"disposed press");
+// Regression: all seven buttons must reflect coordinator availability.
+const full={...snapshot,facts:{...snapshot.facts,
+ next:fact({currentBlockComplete:true,prerequisites:true,nextApproved:true,nextExists:true,currentBlockId:"B1",nextBlockId:"B2"}),
+ research:fact({openQuestion:true,taskId:"R1",internetAvailable:true}),
+ integrate:fact({candidateExists:true,alreadyIntegrated:false,candidateId:"PR7",headSha:rev,baseSha:"b".repeat(40),readinessWork:false,checksApplicable:true,applicabilityProof:"fixture",compatible:true,branchProtectionSatisfied:true,integrationPermission:true}),
+ errors:fact({defects:false,diagnosticNeeded:false,mandatoryPending:false,inputsChanged:false,checksApplicable:true,applicabilityProof:"fixture",defectIds:[]}),
+ critical:fact({issueExists:false})
+}};
+let hold=null,release;
+const regressionRoot=doc.createElement("root");
+const regression=createUnifiedButtons({root:regressionRoot,readContext:async()=>context,onRequest:async q=>{requests.push(q);if(hold)await hold;},onStatus:async s=>statuses.push(s),requestId:()=>String(++n)});
+const all=regressionRoot.children[0].children.filter(x=>x.tagName==="button");
+const by=id=>all.find(b=>b.dataset.action===id);
+const filled=b=>b.children[0].children.filter(x=>x.tagName==="rect").length===2;
+const contour=b=>!filled(b)&&b.children[0].children.find(x=>x.tagName==="rect").attributes.fill==="none";
+const contextFor=(state,s=full)=>({verified:true,evidenceId:"e2",coordinatorState:state,snapshot:s});
+const criticalFull={...full,facts:{...full.facts,errors:fact({defects:true,defectIds:["D1"]}),critical:fact({issueExists:true,issueId:"C1",resolved:false,targetedActionAvailable:true,kind:"critical_defect",defectConfirmed:true,sameIssueRunning:false})}};
+for(const snap of [full,criticalFull]){
+ context=contextFor("idle",snap);await regression.refresh();
+ const expected=snap===full?["next","improve","plan","research","integrate"]:["improve","plan","research","errors","critical"];
+ for(const b of all)check(filled(b)===expected.includes(b.dataset.action),"idle action "+b.dataset.action);
+ for(const state of ["running","uncertain",undefined,"offline"]){
+  context=contextFor(state,snap);await regression.refresh();
+  for(const b of all)check(contour(b),"blocked contour "+state+" "+b.dataset.action);
+  const old=requests.length;
+  for(const b of all){b.click();await tick();}
+  check(requests.length===old,"no dispatch "+state);
+ }
+}
+context=contextFor("idle");await regression.refresh();
+const before=requests.length;hold=new Promise(r=>release=r);
+by("plan").click();await tick();
+check(all.every(contour),"pending local dispatch contour");
+by("improve").click();await tick();check(requests.length===before+1,"pending local dispatch suppressed");
+release();hold=null;await tick();check(filled(by("plan")),"fresh state restored after dispatch");
+context=contextFor("idle",{...full,facts:{...full.facts,critical:undefined}});
+await regression.refresh();check(contour(by("next"))&&contour(by("integrate")),"missing critical clearance contour");
+const beforeBlocked=requests.length;by("next").click();await tick();by("integrate").click();await tick();check(requests.length===beforeBlocked,"missing clearance never dispatches");
+context=contextFor("idle",{...full,facts:{...full.facts,improve:fact({concreteImprovement:true,taskId:"UI1",running:true})}});
+await regression.refresh();check(all.every(contour),"per-action running also masks global panel");
+regression.dispose();
+
 console.log("unified-buttons",{passed,failed:0});
