@@ -5,7 +5,7 @@
  * Existing Action Control remains the execution boundary.
  */
 import { buildButtonPanel } from "./button-press.mjs";
-const registry="9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19";
+const registry="cf9a09e68f2b8d6e9ad15f390fdbd370041d2fbf";
 const text=v=>typeof v==="string"&&v.length>0&&v.length<=256&&v.trim()===v;
 const sha=v=>typeof v==="string"&&/^[a-f0-9]{40}$/.test(v);
 const order=["critical","errors","integrate","next","improve","research","plan"];

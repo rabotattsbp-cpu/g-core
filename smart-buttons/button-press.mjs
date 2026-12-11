@@ -7,7 +7,7 @@
  * The resulting request still MUST pass Action Control's live checks.
  */
 import { evaluate } from "./smart-logic.mjs";
-const registry="9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19";
+const registry="cf9a09e68f2b8d6e9ad15f390fdbd370041d2fbf";
 const scope=s=>!!s&&typeof s.project==="string"&&/^[a-z0-9][a-z0-9._/-]{0,255}$/.test(s.project)&&typeof s.revision==="string"&&/^[a-f0-9]{40}$/.test(s.revision)&&s.registrySha===registry;
 const intents=Object.freeze({
   next:Object.freeze(["advance_block"]),improve:Object.freeze(["improve_current"]),
