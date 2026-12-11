@@ -52,3 +52,17 @@ jobs:
         run: |
           node --check smart-buttons/unified-buttons.mjs
           node smart-buttons/unified-buttons.test.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test tool (Apache-2.0)
+        run: |
+          npm install --prefix smart-buttons --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.65.2
+          smart-buttons/node_modules/.bin/playwright install --with-deps chromium webkit
+      - name: Test real browser rendering and touch interactions
+        run: node smart-buttons/unified-buttons.browser.test.mjs
