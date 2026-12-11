@@ -25,7 +25,7 @@ jobs:
       - name: Validate ES module and exact registry revision
         run: |
           node --check smart-buttons/smart-logic.mjs
-          test "$(git hash-object G_REGISTRY.md)" = "9c483ce0b3d90e5d525a36ce9bcdaf2b14dd9b19"
+          test "$(git hash-object G_REGISTRY.md)" = "ebc0d2783b9ef122b16308b26543e5d1c45a1880"
       - name: Execute mandatory Smart Logic checks
         run: |
           node --input-type=module -e 'import { runSelfTests, runOverlapTests } from "./smart-buttons/smart-logic.mjs"; for (const test of [runSelfTests, runOverlapTests]) { const result = test(); console.log(test.name, result); if (result.failed !== 0 || !Number.isInteger(result.passed) || result.passed < 1) process.exit(1); }'
@@ -48,3 +48,28 @@ jobs:
         run: |
           node --check smart-buttons/smart-navigation.mjs
           node --input-type=module -e 'import { runNavigationTests } from "./smart-buttons/smart-navigation.mjs"; const result = runNavigationTests(); console.log("runNavigationTests", result); if (result.failed !== 0 || result.passed < 210 || result.matrix !== 168) process.exit(1);'
+      - name: Validate Unified Buttons component and interactions
+        run: |
+          node --check smart-buttons/unified-buttons.mjs
+          node smart-buttons/unified-buttons.test.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test tool (Apache-2.0)
+        run: |
+          npm install --prefix smart-buttons --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.65.2
+          smart-buttons/node_modules/.bin/playwright install --with-deps chromium webkit
+      - name: Test real browser rendering and touch interactions
+        env:
+          G_CAPTURE_DIR: screenshots
+        run: node smart-buttons/unified-buttons.browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-buttons-browser-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
