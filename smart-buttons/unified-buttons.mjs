@@ -47,7 +47,7 @@ export function createUnifiedButtons({root,readContext,onRequest,onStatus,reques
   const button=doc.createElement("button");button.type="button";button.setAttribute("aria-label",s[1]);
   Object.assign(button.style,{appearance:"none",border:"0",background:"none",padding:"0",margin:"0",minWidth:"0",color:"inherit",cursor:"pointer",fontFamily:"inherit",display:"block",WebkitTapHighlightColor:"transparent"});
   button.dataset.action=s[0];grid.append(button);buttons.set(s[0],button);
-  button.addEventListener("click",()=>void press(s[0]));
+  button.addEventListener("click",()=>{void press(s[0]).catch(()=>{});});
  }
  function render(context){
   const n=navigate(context);panel=n.panel;
@@ -73,7 +73,7 @@ export function createUnifiedButtons({root,readContext,onRequest,onStatus,reques
   try{
    const context=await readContext();if(disposed)return;
    const nav=render(context);
-   if(context?.verified!==true||nav.panel.status!=="snapshot"){await onStatus({status:"blocked",reason:"unverified_live_context"});return;}
+   if(context?.verified!==true||typeof context.evidenceId!=="string"||!context.evidenceId.trim()||nav.panel.status!=="snapshot"){await onStatus({status:"blocked",reason:"unverified_live_context"});return;}
    if(context.coordinatorState!=="idle"||nav.status==="running"){await onStatus({status:"blocked",reason:nav.reason});return;}
    const current=nav.panel.buttons.find(x=>x.id===id);
    if(!prior?.project){await onStatus({status:"refresh",reason:"initial_context_loaded"});return;}
